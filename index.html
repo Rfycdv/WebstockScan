@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scan Resi Ban Luar — Log Harian</title>
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px;
+    }
+    .wrap {
+      max-width: 520px;
+      margin: 0 auto;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: 1.1rem;
+      margin: 0;
+    }
+    .date-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .stat-num {
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .stat-title {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .cam-box {
+      position: relative;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      margin-bottom: 10px;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .aim-guide {
+      position: absolute;
+      inset: 18%;
+      border: 2px dashed rgba(34, 197, 94, 0.75);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    .status-banner {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .status-ok { border-color: var(--accent); color: #86efac; }
+    .status-dup { border-color: var(--warn); color: #fde68a; }
+    .status-err { border-color: var(--danger); color: #fca5a5; }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #052e16; }
+    .btn-sec { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: #3f1d1d; color: #fca5a5; border: 1px solid #7f1d1d; }
+    .manual-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    input {
+      flex: 1;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    .list-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .list-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+      gap: 8px;
+    }
+    li:last-child { border-bottom: 0; }
+    .resi-code { font-weight: 700; word-break: break-all; }
+    .resi-time { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+    .del-btn {
+      background: transparent;
+      color: #f87171;
+      padding: 4px 8px;
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div>
+        <h1>Scan Resi Ban Luar</h1>
+        <div class="date-label" id="dateDisplay"></div>
+      </div>
+      <button class="btn-sec" id="toggleCamBtn" type="button">Kamera: ON</button>
+    </div>
+
+    <div class="stat-card">
+      <div>
+        <div class="stat-title">Total Ter-scan Hari Ini</div>
+        <div class="date-label">Otomatis reset tiap ganti hari</div>
+      </div>
+      <div class="stat-num" id="totalCount">0</div>
+    </div>
+
+    <div class="cam-box">
+      <video id="video" playsinline muted></video>
+      <div class="aim-guide"></div>
+    </div>
+
+    <div class="status-banner" id="statusBanner">Siap scan resi ban luar...</div>
+
+    <form class="manual-row" id="manualForm">
+      <input type="text" id="manualInput" placeholder="Input manual resi (jika barcode rusak)..." autocomplete="off" />
+      <button class="btn-primary" type="submit">Simpan</button>
+    </form>
+
+    <div class="btn-row">
+      <button class="btn-sec" id="copyBtn" type="button">Salin Daftar</button>
+      <button class="btn-sec" id="csvBtn" type="button">Download CSV</button>
+    </div>
+
+    <div class="list-box">
+      <div class="list-head">
+        <span>Log Resi Hari Ini</span>
+        <button class="del-btn" id="clearTodayBtn" type="button">Hapus Log Hari Ini</button>
+      </div>
+      <ul id="logList"></ul>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const totalCountEl = document.getElementById('totalCount');
+    const dateDisplayEl = document.getElementById('dateDisplay');
+    const statusBanner = document.getElementById('statusBanner');
+    const logListEl = document.getElementById('logList');
+    const manualForm = document.getElementById('manualForm');
+    const manualInput = document.getElementById('manualInput');
+    const toggleCamBtn = document.getElementById('toggleCamBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const csvBtn = document.getElementById('csvBtn');
+    const clearTodayBtn = document.getElementById('clearTodayBtn');
+
+    let stream = null;
+    let scanning = true;
+    let lastCode = '';
+    let lastScanAt = 0;
+    let audioCtx = null;
+
+    function getTodayKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `resi_ban_luar_${y}-${m}-${d}`;
+    }
+
+    function formatTimeNow() {
+      return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function setStatus(msg, type = '') {
+      statusBanner.textContent = msg;
+      statusBanner.className = 'status-banner ' + (type ? `status-${type}` : '');
+    }
+
+    function beep(freq = 880, duration = 110) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.12;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        setTimeout(() => osc.stop(), duration);
+      } catch (_) {}
+    }
+
+    function loadLogs() {
+      const raw = localStorage.getItem(getTodayKey());
+      return raw ? JSON.parse(raw) : [];
+    }
+
+    function saveLogs(logs) {
+      localStorage.setItem(getTodayKey(), JSON.stringify(logs));
+    }
+
+    function render() {
+      const now = new Date();
+      dateDisplayEl.textContent = now.toLocaleDateString('id-ID', {
+        weekday: 'long', day: 'numeric', month: 'short', year: 'numeric'
+      });
+
+      const logs = loadLogs();
+      totalCountEl.textContent = logs.length;
+
+      if (!logs.length) {
+        logListEl.innerHTML = '<li><span style="color: var(--muted);">Belum ada resi di-scan hari ini.</span></li>';
+        return;
+      }
+
+      logListEl.innerHTML = logs.map((item, idx) => `
+        <li>
+          <div>
+            <div class="resi-code">${idx + 1}. ${escapeHtml(item.resi)}</div>
+            <div class="resi-time">Jam ${escapeHtml(item.time)}</div>
+          </div>
+          <button class="del-btn" type="button" onclick="removeItem(${idx})">Hapus</button>
+        </li>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function handleCode(rawValue) {
+      const code = (rawValue || '').trim();
+      if (!code) return;
+
+      const nowMs = Date.now();
+      if (code === lastCode && nowMs - lastScanAt < 1800) return;
+      lastCode = code;
+      lastScanAt = nowMs;
+
+      const logs = loadLogs();
+      const exists = logs.some(item => item.resi.toLowerCase() === code.toLowerCase());
+
+      if (exists) {
+        beep(320, 180);
+        setStatus(`Sudah di-scan hari ini: ${code}`, 'dup');
+        return;
+      }
+
+      logs.unshift({ resi: code, time: formatTimeNow() });
+      saveLogs(logs);
+      render();
+      beep(920, 100);
+      setStatus(`Tersimpan (${logs.length}): ${code}`, 'ok');
+    }
+
+    window.removeItem = function(index) {
+      const logs = loadLogs();
+      logs.splice(index, 1);
+      saveLogs(logs);
+      render();
+      setStatus('Item dihapus dari log hari ini.');
+    };
+
+    async function startCamera() {
+      try {
+        if (stream) {
+          stream.getTracks().forEach(t => t.stop());
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        scanning = true;
+        toggleCamBtn.textContent = 'Kamera: ON';
+        runScanLoop();
+      } catch (err) {
+        setStatus('Kamera tidak bisa dibuka. Cek izin kamera atau gunakan input manual.', 'err');
+      }
+    }
+
+    function stopCamera() {
+      scanning = false;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      toggleCamBtn.textContent = 'Kamera: OFF';
+    }
+
+    async function runScanLoop() {
+      const hasNative = 'BarcodeDetector' in window;
+      let nativeDetector = null;
+      if (hasNative) {
+        try {
+          nativeDetector = new BarcodeDetector({
+            formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'data_matrix']
+          });
+        } catch (_) {
+          nativeDetector = null;
+        }
+      }
+
+      const zxingReader = (!nativeDetector && window.ZXing)
+        ? new ZXing.BrowserMultiFormatReader()
+        : null;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      async function tick() {
+        if (!scanning) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          try {
+            if (nativeDetector) {
+              const barcodes = await nativeDetector.detect(video);
+              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                handleCode(barcodes[0].rawValue);
+              }
+            } else if (zxingReader) {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const dataUrl = canvas.toDataURL('image/png');
+              const res = await zxingReader.decodeFromImageUrl(dataUrl);
+              if (res && res.getText()) {
+                handleCode(res.getText());
+              }
+            }
+          } catch (_) {}
+        }
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    manualForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      handleCode(manualInput.value);
+      manualInput.value = '';
+      manualInput.focus();
+    });
+
+    toggleCamBtn.addEventListener('click', () => {
+      if (scanning) stopCamera();
+      else startCamera();
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      const logs = loadLogs();
+      if (!logs.length) {
+        setStatus('Belum ada data untuk disalin.', 'dup');
+        return;
+      }
+      const text = logs.slice().reverse().map((x, i) => `${i + 1}. ${x.resi} (${x.time})`).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus('Daftar resi hari ini berhasil disalin.', 'ok');
+      } catch (_) {
+        setStatus('Gagal menyalin otomatis. Coba download CSV.', 'err');
+      }
+    });
+
+    csvBtn.addEventListener('click', () => {
+      const logs = loadLogs();
+      if (!logs.length) {
+        setStatus('Belum ada data untuk di-export.', 'dup');
+        return;
+      }
+      const rows = [['No', 'Nomor_Resi', 'Jam_Scan']];
+      logs.slice().reverse().forEach((x, i) => {
+        rows.push([i + 1, `"${String(x.resi).replace(/"/g, '""')}"`, `"${x.time}"`]);
+      });
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${getTodayKey()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus('File CSV berhasil diunduh.', 'ok');
+    });
+
+    clearTodayBtn.addEventListener('click', () => {
+      if (!confirm('Hapus semua log scan hari ini?')) return;
+      localStorage.removeItem(getTodayKey());
+      render();
+      setStatus('Log hari ini sudah dikosongkan.');
+    });
+
+    render();
+    startCamera();
+  </script>
+</body>
+</html>
